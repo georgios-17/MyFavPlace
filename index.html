@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Мои места">
+<meta name="theme-color" content="#fbf7f2">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<title>Мои места</title>
+<style>
+:root{
+  --bg:#fbf7f2;--card:#ffffff;--ink:#1f2433;--muted:#7a8094;--line:#e7e5df;--soft:#f0eee8;
+  --acc:#6c5cff;--acc2:#c04dff;--glass:rgba(255,255,255,.82);--shadow:0 8px 28px rgba(31,36,51,.18);
+  color-scheme:light;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+button,input,textarea,select{font-family:inherit}
+#map{position:fixed;inset:0;background:var(--bg)}
+.leaflet-container{font-family:inherit}
+
+.ms-bright .leaflet-tile-pane{filter:saturate(1.55) hue-rotate(-10deg) contrast(.9) brightness(1.07)}
+.ms-pastel .leaflet-tile-pane{filter:saturate(.75) hue-rotate(-6deg) contrast(.82) brightness(1.12) sepia(.12)}
+.ms-night .leaflet-tile-pane{filter:invert(1) hue-rotate(195deg) saturate(1.6) brightness(.8) contrast(.9)}
+.ms-topo .leaflet-tile-pane{filter:saturate(1.1) contrast(.95)}
+/* верхняя панель */
+#top{position:fixed;z-index:1000;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0;pointer-events:none}
+#bar{pointer-events:auto;border:1px solid rgba(255,255,255,.7);display:flex;align-items:center;gap:5px;padding:8px 8px 8px 14px;background:var(--glass);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border-radius:20px;box-shadow:var(--shadow);max-width:560px;margin:0 auto}
+#bar .ttl{flex:1;min-width:0;line-height:1.15;overflow:hidden;white-space:nowrap}
+#bar .ttl span{display:block;overflow:hidden;text-overflow:ellipsis}
+#bar .ttl b{display:block;font-size:17px;font-weight:800;letter-spacing:-.2px}
+#bar .ttl span{font-size:12px;color:var(--muted);font-weight:500}
+.ib{flex:none;width:38px;height:38px;border:0;border-radius:13px;background:var(--soft);font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .12s,background .2s;color:var(--ink)}
+.ib:active{transform:scale(.9)}
+#chips{pointer-events:auto;display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:10px 34px 8px 2px;max-width:560px;width:100%;margin:0 auto;scrollbar-width:none;touch-action:pan-x;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent)}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:0;padding:8px 13px;border-radius:999px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 2px 10px rgba(31,36,51,.14);font-size:13px;font-weight:700;color:var(--ink);cursor:pointer;transition:all .2s}
+.chip.on{background:linear-gradient(135deg,var(--c,var(--acc)),color-mix(in srgb,var(--c,var(--acc)) 70%,#000));color:#fff;transform:translateY(-1px)}
+
+/* метки */
+@keyframes land{0%{transform:rotate(-45deg) scale(0)}100%{transform:rotate(-45deg) scale(1)}}
+.drop{animation:land .45s cubic-bezier(.3,1.5,.5,1) both;width:36px;height:36px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:linear-gradient(145deg,color-mix(in srgb,var(--c) 70%,#fff),var(--c) 55%,color-mix(in srgb,var(--c) 75%,#000));border:3px solid #fff;box-shadow:0 6px 14px color-mix(in srgb,var(--c) 55%,rgba(0,0,0,.35));display:flex;align-items:center;justify-content:center;transition:transform .25s}
+.drop span{transform:rotate(45deg);font-size:17px;line-height:1}
+.sel .drop{animation:pop .45s forwards}
+@keyframes pop{0%{transform:rotate(-45deg) scale(1)}55%{transform:rotate(-45deg) scale(1.3)}100%{transform:rotate(-45deg) scale(1.15)}}
+.me{width:18px;height:18px;border-radius:50%;background:#3b82f6;border:3px solid #fff;box-shadow:0 0 0 8px rgba(59,130,246,.25)}
+
+/* окошко */
+.bub .leaflet-popup-content-wrapper{position:relative;display:flow-root;overflow:visible;border-radius:22px;padding:0;color:#1f2433;background:linear-gradient(170deg,color-mix(in srgb,var(--c,#fff) 14%,#fff),#fff 65%);box-shadow:0 12px 32px rgba(31,36,51,.28)}
+.bub .leaflet-popup-tip{background:#fff;box-shadow:0 8px 14px rgba(31,36,51,.18)}
+.bub{--bd:#fff}
+.bub .leaflet-popup-content{margin:0;padding:46px 64px 46px 32px;width:302px!important;box-sizing:border-box;line-height:1.5;min-height:112px}
+.bub .tt{position:absolute;left:22px;top:0;transform:translateY(-50%);max-width:calc(100% - 90px);padding:8px 16px;border-radius:15px;background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c) 70%,#000));color:#fff;font-weight:800;font-size:15px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:3px solid var(--bd);box-shadow:0 6px 14px color-mix(in srgb,var(--c) 40%,transparent)}
+.bub p{margin:0;font-size:14.5px;line-height:1.55;overflow-wrap:anywhere;font-weight:500}
+.bub .fr{position:absolute;left:0;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column-reverse;gap:5px}
+.bub .fr i{width:15px;height:15px;border-radius:50%;border:3px solid var(--bd);background:color-mix(in srgb,var(--c) 16%,#e4e1ea);box-shadow:0 1px 4px rgba(31,36,51,.25)}
+.bub .fr i.on{background:var(--c)}
+.bub .ed{position:absolute;left:22px;bottom:0;transform:translateY(50%);border:3px solid var(--bd);background:color-mix(in srgb,var(--c) 18%,#fff);color:var(--c);border-radius:15px;padding:9px 18px;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 6px 14px rgba(31,36,51,.18)}
+.circ{position:absolute;right:-9px;width:42px;height:42px;border-radius:50%;background:#fff;border:3px solid var(--c);display:flex;align-items:center;justify-content:center;font-size:22px;box-shadow:0 4px 10px rgba(0,0,0,.22)}
+.circ.top{top:-14px}.circ.bot{bottom:-14px}
+.leaflet-popup{animation:up .22s ease-out}
+@keyframes up{from{opacity:0;margin-bottom:-8px}to{opacity:1}}
+
+/* зум */
+.leaflet-control-zoom{border:0!important;box-shadow:var(--shadow)!important;border-radius:14px!important;overflow:hidden;margin-bottom:calc(env(safe-area-inset-bottom,0px) + 14px)!important;margin-right:12px!important}
+.leaflet-control-zoom a{background:var(--glass)!important;color:var(--ink)!important;border:0!important;width:38px!important;height:38px!important;line-height:38px!important;font-size:20px!important;backdrop-filter:blur(10px)}
+.leaflet-control-attribution{background:var(--glass)!important;color:var(--muted)!important;font-size:10px!important;border-radius:8px 0 0 0}
+.leaflet-control-attribution a{color:var(--muted)!important}
+
+/* нижний лист */
+#scrim{position:fixed;inset:0;z-index:1900;background:rgba(10,12,20,.45);opacity:0;pointer-events:none;transition:opacity .25s}
+#scrim.open{opacity:1;pointer-events:auto}
+#sheet{position:fixed;z-index:2000;left:0;right:0;bottom:0;max-height:90%;overflow:auto;background:var(--card);border-radius:26px 26px 0 0;padding:10px 18px calc(env(safe-area-inset-bottom,0px) + 18px);box-shadow:0 -10px 40px rgba(0,0,0,.3);max-width:560px;margin:0 auto;transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.9,.3,1)}
+#sheet.open{transform:none}
+#sheet .grab{width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+#sheet h3{margin:0 0 4px;font-size:21px;font-weight:800;letter-spacing:-.3px}
+#sheet label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin:16px 0 7px;text-transform:uppercase;letter-spacing:.5px}
+#sheet input[type=text],#sheet textarea{width:100%;padding:13px 14px;border:2px solid transparent;border-radius:14px;background:var(--soft);color:var(--ink);font-size:16px;font-weight:500;outline:none;transition:border-color .2s}
+#sheet input[type=text]:focus,#sheet textarea:focus{border-color:var(--acc)}
+#sheet textarea{resize:none}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.pill{border:2px solid var(--line);background:transparent;color:var(--ink);padding:8px 13px;border-radius:999px;font-size:13px;font-weight:700;cursor:pointer;transition:all .15s}
+.pill.on{background:var(--c);border-color:var(--c);color:#fff}
+.steps{display:flex;gap:8px}
+.step{flex:1;height:44px;border:2px solid var(--line);background:transparent;border-radius:13px;font-size:16px;font-weight:800;color:var(--muted);cursor:pointer;transition:all .15s}
+.step.on{background:linear-gradient(135deg,var(--acc),var(--acc2));border-color:transparent;color:#fff}
+.cap{font-size:13px;color:var(--muted);font-weight:600;margin-top:7px;min-height:18px}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.tile{border:2px solid var(--line);background:transparent;border-radius:15px;padding:9px 0 7px;cursor:pointer;color:var(--ink);transition:all .15s}
+.tile .em{display:block;font-size:26px;line-height:1.2}
+.tile small{display:block;font-size:10px;font-weight:700;color:var(--muted);margin-top:2px}
+.tile.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent);transform:translateY(-2px)}
+.acts{display:flex;gap:10px;margin-top:22px}
+.acts button{flex:1;padding:14px;border:0;border-radius:15px;font-size:15px;font-weight:800;cursor:pointer;transition:transform .12s}
+.acts button:active{transform:scale(.97)}
+.ok{background:linear-gradient(135deg,#ff7a59,#ff5c8a 45%,var(--acc2));color:#fff;box-shadow:0 6px 16px color-mix(in srgb,var(--acc) 45%,transparent)}
+.no{background:var(--soft);color:var(--ink)}
+.del{background:rgba(220,38,38,.12);color:#e11d48;flex:.6!important}
+.set{display:flex;align-items:center;gap:12px;margin:8px 0}
+.set span{flex:1;font-size:14px;font-weight:700}
+.set input[data-v],.set input[data-c],.set input#ne{width:58px;text-align:center;font-size:24px;padding:8px;border:2px solid transparent;border-radius:14px;background:var(--soft);color:var(--ink);outline:none}
+.set input:focus{border-color:var(--acc)}
+.catrow{width:100%;display:flex;align-items:center;gap:12px;border:0;background:var(--soft);color:var(--ink);padding:11px 14px;border-radius:15px;margin:7px 0;font-size:15px;font-weight:700;cursor:pointer;text-align:left}
+.catrow .dot{width:34px;height:34px;border-radius:50%;background:var(--c);display:flex;align-items:center;justify-content:center;font-size:17px}
+.catrow span.n{flex:1}.catrow small{color:var(--muted);font-size:18px}
+.addcat{width:100%;border:2px dashed var(--line);background:transparent;color:var(--acc);padding:13px;border-radius:15px;font-size:14px;font-weight:800;cursor:pointer;margin-top:6px}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sw{width:36px;height:36px;border-radius:50%;border:3px solid transparent;background:var(--c);cursor:pointer;box-shadow:0 0 0 2px var(--line);transition:transform .12s}
+.sw.on{border-color:var(--card);box-shadow:0 0 0 3px var(--c);transform:scale(1.12)}
+input[type=color]{width:42px;height:36px;border:0;padding:0;background:none;border-radius:10px;cursor:pointer}
+.prev{display:flex;justify-content:center;margin:16px 0 4px}
+#toast{position:fixed;z-index:3000;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 26px);transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;font-size:14px;font-weight:700;opacity:0;pointer-events:none;transition:all .3s;max-width:90%;text-align:center;box-shadow:var(--shadow)}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* тёмная тема */
+:root[data-theme="dark"]{--bg:#161827;--card:#202338;--ink:#f3f4fb;--muted:#a3a8c3;--line:#32365a;--soft:#2a2e4b;--glass:rgba(32,35,56,.84);--shadow:0 10px 30px rgba(0,0,0,.55);color-scheme:dark}
+[data-theme="dark"] #bar{border-color:rgba(255,255,255,.08)}
+[data-theme="dark"] .bub .leaflet-popup-content-wrapper{background:linear-gradient(170deg,color-mix(in srgb,var(--c,#fff) 30%,#202338),#202338 70%);color:#f3f4fb;border:1px solid color-mix(in srgb,var(--c) 50%,transparent);box-shadow:0 12px 34px rgba(0,0,0,.6),0 0 22px color-mix(in srgb,var(--c) 35%,transparent)}
+[data-theme="dark"] .bub .leaflet-popup-tip{background:#202338}
+[data-theme="dark"] .bub .ed{background:color-mix(in srgb,var(--c) 28%,#202338);color:#fff}
+[data-theme="dark"] .circ{background:#202338}
+[data-theme="dark"] .drop{border-color:#202338}
+[data-theme="dark"] .bub{--bd:#202338}
+[data-theme="dark"] .bub .fr i{background:#3a3f63}
+[data-theme="dark"] .bub .fr i.on{background:var(--c)}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="top">
+  <div id="bar">
+    <div class="ttl"><b>📍 Мои места</b><span id="cnt"></span></div>
+    <button class="ib" id="thm" aria-label="Тема">🌙</button>
+    <button class="ib" id="loc" aria-label="Где я">🎯</button>
+    <button class="ib" id="share" aria-label="Поделиться">⬆️</button>
+    <button class="ib" id="imp" aria-label="Импорт">⬇️</button>
+    <button class="ib" id="cfg" aria-label="Настройки">⚙️</button>
+  </div>
+  <div id="chips"></div>
+</div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+<div id="scrim"></div>
+<div id="sheet"></div>
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const FREQ=["Время от времени","Редко","Иногда","Часто","Всегда"];
+const VNAME=["Злой","Грустный","Спокойный","Веселый","Любой"];
+const DEF_CATS=[
+ {id:"home",n:"Дома",e:"🏠",c:"#8b5cf6"},{id:"shop",n:"Магазины",e:"🛍️",c:"#ec4899"},
+ {id:"view",n:"Красивый вид",e:"🌅",c:"#f97316"},{id:"niche",n:"Нишевое",e:"✨",c:"#0ea5a4"},
+ {id:"sport",n:"Спорт",e:"🏀",c:"#2563eb"},{id:"food",n:"Еда",e:"🍜",c:"#dc2626"}];
+const PALETTE=["#8b5cf6","#ec4899","#f97316","#0ea5a4","#2563eb","#dc2626","#65a30d","#475569"];
+
+let db={places:[],vibes:["😠","😢","😌","😄","🌈"],cats:DEF_CATS};
+try{const s=JSON.parse(localStorage.getItem("mm")||"null");if(s&&s.places)db=s}catch(e){}
+const save=()=>{try{localStorage.setItem("mm",JSON.stringify(db))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+const cat=id=>db.cats.find(c=>c.id===id)||db.cats[0];
+const lastGrapheme=s=>{const a=[...new Intl.Segmenter().segment(s)];return a.length?a[a.length-1].segment:""};
+function toast(t){const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2600)}
+const plural=n=>{const a=n%10,b=n%100;return n+" "+(a==1&&b!=11?"место":a>=2&&a<=4&&(b<12||b>14)?"места":"мест")};
+
+// ---------- карта ----------
+const dark=matchMedia("(prefers-color-scheme: dark)").matches;
+const map=L.map("map",{zoomControl:false,zoomSnap:.5}).setView([50.11,8.68],13);
+const SRC={
+  osm:{url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png",o:{maxZoom:19,attribution:"© OpenStreetMap"}},
+  topo:{url:"https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",o:{maxZoom:17,subdomains:"abc",attribution:"© OpenStreetMap, © OpenTopoMap"}},
+  sat:{url:"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",o:{maxZoom:19,attribution:"Tiles © Esri"}}
+};
+const LSget=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}};
+const LSput=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let theme=LSget("mm_theme","auto"),mapStyle=LSget("mm_map","auto"),tiles=null,tileKey="";
+const mq=matchMedia("(prefers-color-scheme: dark)");
+const resolvedTheme=()=>theme==="auto"?(mq.matches?"dark":"light"):theme;
+function applyTheme(){
+  const t=resolvedTheme();
+  document.documentElement.dataset.theme=t;
+  document.querySelector('meta[name="theme-color"]').content=t==="dark"?"#161827":"#fbf7f2";
+  $("thm").textContent=t==="dark"?"☀️":"🌙";
+  const ms=mapStyle==="auto"?(t==="dark"?"night":"bright"):mapStyle;
+  const src=ms==="topo"?"topo":ms==="sat"?"sat":"osm";
+  if(src!==tileKey){if(tiles)map.removeLayer(tiles);tiles=L.tileLayer(SRC[src].url,SRC[src].o).addTo(map);tileKey=src}
+  const m=$("map");[...m.classList].filter(c=>c.startsWith("ms-")).forEach(c=>m.classList.remove(c));m.classList.add("ms-"+ms);
+}
+if(mq.addEventListener)mq.addEventListener("change",()=>{if(theme==="auto")applyTheme()});
+$("thm").onclick=()=>{theme=resolvedTheme()==="dark"?"light":"dark";LSput("mm_theme",theme);applyTheme()};
+const TH=[["light","☀️ Светлая"],["dark","🌙 Тёмная"],["auto","📱 Как в телефоне"]];
+const MS=[["auto","✨ Авто по теме"],["bright","🌈 Яркая"],["pastel","🍑 Пастель"],["topo","⛰️ Рельеф"],["sat","🛰️ Спутник"]];
+function drawPills(id,list,cur,set){
+  const el=$(id);el.innerHTML="";
+  list.forEach(([k,n])=>{const b=document.createElement("button");b.className="pill"+(k===cur()?" on":"");
+    b.style.setProperty("--c","#6c5cff");b.textContent=n;b.onclick=()=>{set(k);drawPills(id,list,cur,set)};el.appendChild(b)});
+}
+applyTheme();
+
+// прокрутка чипов: колесо мыши и перетаскивание
+(()=>{const el=$("chips");let down=false,sx=0,sl=0,moved=false;
+  el.addEventListener("wheel",e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){el.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false});
+  el.addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse")return;down=true;moved=false;sx=e.clientX;sl=el.scrollLeft});
+  addEventListener("pointermove",e=>{if(!down)return;const dx=e.clientX-sx;if(Math.abs(dx)>4)moved=true;el.scrollLeft=sl-dx});
+  addEventListener("pointerup",()=>{down=false});
+  el.addEventListener("click",e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true);
+})();
+
+L.control.zoom({position:"bottomright"}).addTo(map);
+let meMarker=null,lastClose=0,layer=L.layerGroup().addTo(map),filter="";
+
+function locate(first){
+  if(!navigator.geolocation){toast("Геолокация недоступна");return}
+  navigator.geolocation.getCurrentPosition(p=>{
+    const ll=[p.coords.latitude,p.coords.longitude];
+    map.setView(ll,first?14:16,{animate:true});
+    if(meMarker)meMarker.setLatLng(ll);
+    else meMarker=L.marker(ll,{interactive:false,icon:L.divIcon({className:"",iconSize:[18,18],iconAnchor:[9,9],html:'<div class="me"></div>'})}).addTo(map);
+  },()=>{if(!first)toast("Не удалось определить место")},{enableHighAccuracy:true,timeout:8000});
+}
+
+function bubble(p){
+  const c=cat(p.c);
+  const dots=[0,1,2,3,4].map(i=>`<i class="${i<=p.f?"on":""}"></i>`).join("");
+  return `<div style="--c:${c.c}"><div class="tt">${esc(p.t)}</div><p>${esc(p.d)}</p>
+  <div class="fr" title="Частота: ${FREQ[p.f]}">${dots}</div><button class="ed" data-id="${p.id}">Изменить</button>
+  <div class="circ top">${esc(c.e)}</div><div class="circ bot">${esc(db.vibes[p.v]||"❓")}</div></div>`;
+}
+function render(){
+  layer.clearLayers();
+  const list=db.places.filter(p=>!filter||p.c===filter);
+  list.forEach(p=>{
+    const c=cat(p.c);
+    const m=L.marker([p.lat,p.lng],{icon:L.divIcon({className:"",iconSize:[36,36],iconAnchor:[18,43],
+      html:`<div class="drop" style="--c:${c.c}"><span>${esc(c.e)}</span></div>`})});
+    m.bindPopup(()=>bubble(p),{className:"bub bub-"+p.c.replace(/[^a-z0-9]/gi,""),closeButton:false,offset:[0,-33],minWidth:302,maxWidth:302,autoPanPaddingTopLeft:[30,150],autoPanPaddingBottomRight:[20,40]});
+    m.on("popupopen",e=>{m._icon&&m._icon.classList.add("sel");e.popup._wrapper.style.setProperty("--c",c.c)});
+    m.on("popupclose",()=>m._icon&&m._icon.classList.remove("sel"));
+    layer.addLayer(m);
+  });
+  $("cnt").textContent=list.length?plural(list.length):"Тапни по карте, чтобы добавить";
+}
+map.on("popupclose",()=>lastClose=Date.now());
+map.on("click",e=>{if(Date.now()-lastClose<300||$("sheet").classList.contains("open"))return;openForm(null,e.latlng)});
+document.addEventListener("click",e=>{
+  const b=e.target.closest(".ed");if(!b)return;
+  const p=db.places.find(x=>x.id===b.dataset.id);map.closePopup();if(p)openForm(p);
+});
+
+// ---------- фильтр-чипы ----------
+function renderChips(){
+  const el=$("chips");el.innerHTML="";
+  [{id:"",n:"Все",e:"🗺️",c:"#5b6cff"},...db.cats].forEach(c=>{
+    const b=document.createElement("button");b.className="chip"+(filter===c.id?" on":"");
+    b.style.setProperty("--c",c.c);b.textContent=c.e+" "+c.n;
+    b.onclick=()=>{filter=c.id;renderChips();render()};el.appendChild(b);
+  });
+}
+
+// ---------- лист ----------
+function openSheet(html){$("sheet").innerHTML='<div class="grab"></div>'+html;$("sheet").scrollTop=0;
+  $("sheet").classList.add("open");$("scrim").classList.add("open")}
+function closeSheet(){$("sheet").classList.remove("open");$("scrim").classList.remove("open");lastClose=Date.now()}
+$("scrim").onclick=closeSheet;
+
+let draft=null;
+function openForm(p,ll){
+  const isNew=!p||!db.places.some(x=>x.id===p.id);
+  draft=p?{...p}:{id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),t:"",d:"",c:db.cats[0].id,f:2,v:2,lat:ll.lat,lng:ll.lng};
+  openSheet(`<h3>${isNew?"Новое место":"Изменить место"}</h3>
+  <label>Название</label><input type="text" id="ft" maxlength="30" placeholder="Например: Крыша с видом на закат">
+  <label>Чем уникально</label><textarea id="fd" rows="3" maxlength="140" placeholder="Почему сюда хочется вернуться"></textarea>
+  <label>Категория</label><div class="row" id="fc"></div>
+  <label>Как часто тут так</label><div class="steps" id="ff"></div><div class="cap" id="fcap"></div>
+  <label>Вайб</label><div class="tiles" id="fv"></div>
+  <div class="acts">${isNew?"":'<button class="del" id="fdel">Удалить</button>'}<button class="no" id="fx">Отмена</button><button class="ok" id="fs">Сохранить</button></div>`);
+  $("ft").value=draft.t;$("fd").value=draft.d;
+  const drawC=()=>{const el=$("fc");el.innerHTML="";db.cats.forEach(c=>{const b=document.createElement("button");
+    b.className="pill"+(c.id===draft.c?" on":"");b.style.setProperty("--c",c.c);b.textContent=c.e+" "+c.n;
+    b.onclick=()=>{draft.c=c.id;drawC()};el.appendChild(b)});const a=document.createElement("button");a.className="pill";a.style.setProperty("--c","#5b6cff");a.textContent="＋ Своя";a.onclick=()=>{draft.t=$("ft").value;draft.d=$("fd").value;openCatEditor(null,id=>{if(id)draft.c=id;openForm(draft)})};el.appendChild(a)};
+  const drawF=()=>{const el=$("ff");el.innerHTML="";FREQ.forEach((n,i)=>{const b=document.createElement("button");
+    b.className="step"+(i===draft.f?" on":"");b.textContent=i+1;b.onclick=()=>{draft.f=i;drawF()};el.appendChild(b)});
+    $("fcap").textContent=FREQ[draft.f]};
+  const drawV=()=>{const el=$("fv");el.innerHTML="";VNAME.forEach((n,i)=>{const b=document.createElement("button");
+    b.className="tile"+(i===draft.v?" on":"");b.innerHTML=`<span class="em">${esc(db.vibes[i]||"❓")}</span><small>${n}</small>`;
+    b.onclick=()=>{draft.v=i;drawV()};el.appendChild(b)})};
+  drawC();drawF();drawV();
+  $("fx").onclick=closeSheet;
+  if(!isNew)$("fdel").onclick=()=>{if(confirm("Удалить место?")){db.places=db.places.filter(x=>x.id!==draft.id);save();render();closeSheet()}};
+  $("fs").onclick=()=>{
+    const t=$("ft").value.trim();if(!t){$("ft").focus();return}
+    draft.t=t;draft.d=$("fd").value.trim()||"Без описания";
+    const i=db.places.findIndex(x=>x.id===draft.id);
+    if(i>=0)db.places[i]=draft;else db.places.push(draft);
+    save();render();closeSheet();toast(isNew?"Место сохранено ✨":"Сохранено");
+  };
+}
+
+// ---------- настройки ----------
+function openSettings(){
+  openSheet(`<h3>Настройки</h3><label>Тема</label><div class="row" id="sth"></div><label>Стиль карты</label><div class="row" id="smp"></div><label>Смайлики вайба: впиши свои</label>
+  ${VNAME.map((n,i)=>`<div class="set"><span>${i+1}. ${n}</span><input data-v="${i}" value="${esc(db.vibes[i])}"></div>`).join("")}
+  <label>Мои категории</label>
+  ${db.cats.map((c,i)=>`<button class="catrow" data-i="${i}" style="--c:${c.c}"><span class="dot">${esc(c.e)}</span><span class="n">${esc(c.n)}</span><small>›</small></button>`).join("")}
+  <button class="addcat" id="sa">＋ Создать свою категорию</button>
+  <div class="acts"><button class="no" id="sx">Закрыть</button></div>`);
+  $("sheet").querySelectorAll("input[data-v]").forEach(inp=>inp.oninput=()=>{
+    const v=lastGrapheme(inp.value);inp.value=v;if(!v)return;
+    db.vibes[+inp.dataset.v]=v;save();render();
+  });
+  $("sheet").querySelectorAll(".catrow").forEach(b=>b.onclick=()=>openCatEditor(+b.dataset.i,()=>openSettings()));
+  $("sx").onclick=closeSheet;
+  $("sa").onclick=()=>openCatEditor(null,()=>openSettings());
+  drawPills("sth",TH,()=>theme,k=>{theme=k;LSput("mm_theme",k);applyTheme()});
+  drawPills("smp",MS,()=>mapStyle,k=>{mapStyle=k;LSput("mm_map",k);applyTheme()});
+}
+
+// ---------- редактор категории ----------
+const COLORS=["#8b5cf6","#ec4899","#f97316","#0ea5a4","#2563eb","#dc2626","#65a30d","#475569","#eab308","#06b6d4","#a855f7","#14b8a6"];
+function openCatEditor(idx,done){
+  const isNew=idx===null;
+  const st=isNew?{n:"",e:"📌",c:COLORS[db.cats.length%COLORS.length]}:{n:db.cats[idx].n,e:db.cats[idx].e,c:db.cats[idx].c};
+  openSheet(`<h3>${isNew?"Новая категория":"Категория"}</h3>
+  <div class="prev"><button class="pill on" id="cpv" style="--c:${st.c}"></button></div>
+  <label>Название</label><input type="text" id="cn" maxlength="18" placeholder="Например: Кофейни">
+  <label>Эмодзи</label><div class="set"><input id="ce" value="${esc(st.e)}" style="width:58px;text-align:center;font-size:24px;padding:8px;border:2px solid transparent;border-radius:14px;background:var(--soft);color:var(--ink);outline:none"><span style="color:var(--muted);font-weight:500;font-size:13px">впиши любой смайлик с клавиатуры</span></div>
+  <label>Цвет</label><div class="swatches" id="csw"></div>
+  <div class="acts">${!isNew&&db.cats.length>1?'<button class="del" id="cdel">Удалить</button>':""}<button class="no" id="cx">Отмена</button><button class="ok" id="cs">Сохранить</button></div>`);
+  $("cn").value=st.n;
+  const prev=()=>{const b=$("cpv");b.style.setProperty("--c",st.c);b.textContent=(st.e||"📌")+" "+(st.n||"Название")};
+  const drawS=()=>{const el=$("csw");el.innerHTML="";
+    COLORS.forEach(col=>{const b=document.createElement("button");b.className="sw"+(col===st.c?" on":"");b.style.setProperty("--c",col);
+      b.onclick=()=>{st.c=col;drawS();prev()};el.appendChild(b)});
+    const inp=document.createElement("input");inp.type="color";inp.value=st.c;
+    inp.oninput=()=>{st.c=inp.value;prev();el.querySelectorAll(".sw").forEach(x=>x.classList.remove("on"))};el.appendChild(inp)};
+  $("cn").oninput=()=>{st.n=$("cn").value;prev()};
+  $("ce").oninput=()=>{const v=lastGrapheme($("ce").value);$("ce").value=v;st.e=v;prev()};
+  drawS();prev();
+  $("cx").onclick=()=>done&&done();
+  if($("cdel"))$("cdel").onclick=()=>{
+    if(!confirm("Удалить категорию? Её места перейдут в «"+db.cats.find((_,i)=>i!==idx).n+"»."))return;
+    const gone=db.cats[idx].id;db.cats.splice(idx,1);
+    db.places.forEach(p=>{if(p.c===gone)p.c=db.cats[0].id});
+    if(filter===gone)filter="";
+    save();renderChips();render();done&&done();
+  };
+  $("cs").onclick=()=>{
+    const n=st.n.trim();if(!n){$("cn").focus();return}
+    let id;
+    if(isNew){id="c"+Date.now();db.cats.push({id,n,e:st.e||"📌",c:st.c})}
+    else{Object.assign(db.cats[idx],{n,e:st.e||"📌",c:st.c});id=db.cats[idx].id}
+    save();renderChips();render();done&&done(id);
+  };
+}
+
+// ---------- обмен ----------
+$("loc").onclick=()=>locate(false);
+$("cfg").onclick=openSettings;
+$("share").onclick=async()=>{
+  const places=db.places.filter(p=>!filter||p.c===filter);
+  if(!places.length){toast("Пока нечем делиться");return}
+  const ids=new Set(places.map(p=>p.c));
+  const obj={places,categories:db.cats.filter(c=>ids.has(c.id))};
+  const file=new File([JSON.stringify(obj)],"moi-mesta.json",{type:"application/json"});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"Мои места"});return}
+  }catch(e){if(e.name==="AbortError")return}
+  const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download="moi-mesta.json";a.click();
+  toast("Файл сохранён, отправь его");
+};
+$("imp").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    const o=JSON.parse(await f.text());
+    if(!Array.isArray(o.places))throw 0;
+    (o.categories||[]).forEach(c=>{if(!db.cats.some(x=>x.id===c.id))db.cats.push(c)});
+    let n=0;o.places.forEach(p=>{if(p&&p.id&&!db.places.some(x=>x.id===p.id)){db.places.push(p);n++}});
+    save();renderChips();render();toast("Добавлено мест: "+n);
+  }catch(err){toast("Не получилось прочитать файл")}
+};
+
+renderChips();render();locate(true);
+if(db.places.length){const b=L.latLngBounds(db.places.map(p=>[p.lat,p.lng]));/* остаёмся на текущем месте, а не прыгаем к меткам */}
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
